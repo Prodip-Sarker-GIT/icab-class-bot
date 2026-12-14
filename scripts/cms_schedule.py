@@ -88,8 +88,10 @@ def main():
                       wait_until="networkidle", timeout=60000)
             btn = page.get_by_text("Login with ICAB IIS")
             if btn.count():
-                btn.first.click()
+                with page.expect_navigation(timeout=60000):
+                    btn.first.click()
                 page.wait_for_load_state("networkidle", timeout=60000)
+            page.wait_for_timeout(3000)
             # Student radio is default; click if present to be safe.
             student = page.get_by_label("Student")
             if student.count():
@@ -97,11 +99,12 @@ def main():
                     student.first.check(timeout=3000)
                 except Exception:
                     pass
-            page.get_by_placeholder(
-                re.compile("mobile number or registration", re.I)
-            ).fill(reg)
-            page.get_by_placeholder(
-                re.compile("enter password", re.I)).fill(pw)
+            reg_field = page.locator(
+                "input[placeholder*='registration' i], "
+                "input[placeholder*='mobile' i], input[type='text']").first
+            reg_field.wait_for(state="visible", timeout=30000)
+            reg_field.fill(reg)
+            page.locator("input[type='password']").first.fill(pw)
             page.get_by_role("button", name=re.compile(r"log in", re.I)
                              ).first.click()
             page.wait_for_load_state("networkidle", timeout=60000)
@@ -113,7 +116,7 @@ def main():
             classes = parse_schedule(text, today, tomorrow)
             browser.close()
     except Exception as e:
-        err = str(e)[:300]
+        err = (str(e)[:200] + " | url=" + page.url + " | " + page.inner_text("body")[:200].replace("\n", " ")) if "page" in dir() else str(e)[:300]
     out = {"classes": classes, "login_ok": login_ok}
     if err:
         out["error"] = err
