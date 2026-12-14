@@ -41,10 +41,6 @@ def main():
             print(f"waiting {wait:.0f}s until {join_at} Dhaka")
             time.sleep(wait)
     url = os.environ.get("MEETING_URL", "").strip()
-    if not url:
-        print("MEETING_URL empty; CMS fetch not configured in this run")
-        notify("⚠️ Meeting link paini — CMS theke link ana jayni.")
-        return 1
 
     env = dict(os.environ, DISPLAY=":99")
     subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1920x1080x24", "-ac"],
@@ -71,7 +67,66 @@ def main():
             "--use-fake-device-for-media-stream",
             "--autoplay-policy=no-user-gesture-required"])
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
-        page.goto(url, wait_until="domcontentloaded", timeout=90000)
+        if url:
+            page.goto(url, wait_until="domcontentloaded", timeout=90000)
+        else:
+            # Prodip's flow: CMS login (Student, reg + password) ->
+            # Class Schedule -> Join Online -> Teams page.
+            import re as _re
+            reg, pw_ = os.environ.get("CMS_REG"), os.environ.get("CMS_PASSWORD")
+            page.goto("https://cms.icab.org.bd/auth/login",
+                      wait_until="networkidle", timeout=90000)
+            btn = page.get_by_text("Login with ICAB IIS")
+            if btn.count():
+                with page.expect_navigation(timeout=90000):
+                    btn.first.click()
+                page.wait_for_load_state("networkidle", timeout=90000)
+            try:
+                page.get_by_text("Student", exact=True).first.click(timeout=5000)
+            except Exception:
+                pass
+            page.wait_for_timeout(1000)
+            page.locator("input[placeholder*='registration' i], "
+                         "input[placeholder*='mobile' i], "
+                         "input[type='text']").first.fill(reg)
+            page.locator("input[type='password']").first.fill(pw_)
+            page.get_by_role("button", name=_re.compile(r"log in", _re.I)
+                             ).first.click()
+            page.wait_for_load_state("networkidle", timeout=90000)
+            page.goto("https://cms.icab.org.bd/student/class-schedule",
+                      wait_until="networkidle", timeout=90000)
+            notify("🔴 CMS schedule-e achi, Join button-er opekkhay.", "Joining")
+            # Wait for an enabled Join Online button (activates 10 min before)
+            deadline_join = time.time() + 1800
+            clicked = False
+            while time.time() < deadline_join and not clicked:
+                join_btns = page.get_by_role(
+                    "button", name=_re.compile(r"join online", _re.I))
+                for i in range(join_btns.count()):
+                    b = join_btns.nth(i)
+                    try:
+                        if b.is_enabled() and b.is_visible():
+                            with page.context.expect_page(timeout=15000) as np:
+                                b.click(timeout=5000)
+                            page = np.value
+                            clicked = True
+                            break
+                    except Exception:
+                        try:
+                            b.click(timeout=5000)
+                            clicked = True
+                            break
+                        except Exception:
+                            continue
+                if not clicked:
+                    page.wait_for_timeout(20000)
+                    page.reload(wait_until="networkidle", timeout=60000)
+            if not clicked:
+                notify("⚠️ Join button active hoyni / click kora jayni.", "Blocked")
+                browser.close()
+                ff.terminate()
+                return 1
+            page.wait_for_load_state("domcontentloaded", timeout=90000)
         deadline = time.time() + 300
         joined = False
         while time.time() < deadline:
