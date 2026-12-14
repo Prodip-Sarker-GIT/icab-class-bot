@@ -93,12 +93,12 @@ def main():
                 page.wait_for_load_state("networkidle", timeout=60000)
             page.wait_for_timeout(3000)
             # Student radio is default; click if present to be safe.
-            student = page.get_by_label("Student")
-            if student.count():
-                try:
-                    student.first.check(timeout=3000)
-                except Exception:
-                    pass
+            # Force Student user type (default may differ in bot browser)
+            try:
+                page.get_by_text("Student", exact=True).first.click(timeout=5000)
+            except Exception:
+                pass
+            page.wait_for_timeout(1000)
             reg_field = page.locator(
                 "input[placeholder*='registration' i], "
                 "input[placeholder*='mobile' i], input[type='text']").first
