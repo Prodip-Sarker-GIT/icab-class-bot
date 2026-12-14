@@ -87,7 +87,7 @@ jobs:
         if: env.HAS_CLASS == 'true'
         env:
           MEETING_URL: ${{ inputs.meeting_url || env.CMS_JOIN_URL }}
-          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+          SUBJECT: ${{ env.CMS_SUBJECT || inputs.subject || 'Accounting' }}
           CMS_REG: ${{ secrets.CMS_REG }}
           CMS_PASSWORD: ${{ secrets.CMS_PASSWORD }}
           NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
@@ -99,7 +99,7 @@ jobs:
         env:
           NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
           NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
-          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+          SUBJECT: ${{ env.CMS_SUBJECT || inputs.subject || 'Accounting' }}
         run: |
           mkdir -p ~/.config/rclone
           curl -fsS -H "x-notify-secret: $NOTIFY_SECRET" \
@@ -114,7 +114,7 @@ jobs:
         if: env.HAS_CLASS == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+          SUBJECT: ${{ env.CMS_SUBJECT || inputs.subject || 'Accounting' }}
         run: |
           pip install -q requests
           CLASS_DATE=$(date +%F) python3 scripts/make_notes.py || true
@@ -127,7 +127,7 @@ jobs:
         env:
           NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
           NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
-          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+          SUBJECT: ${{ env.CMS_SUBJECT || inputs.subject || 'Accounting' }}
         run: |
           curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
             -H "content-type: application/json" \
