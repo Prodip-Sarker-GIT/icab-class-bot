@@ -79,7 +79,7 @@ def main():
         print(json.dumps({"classes": [], "login_ok": False,
                           "error": "CMS credentials missing"}))
         return
-    login_ok, classes, err = False, [], ""
+    login_ok, classes, err, debug = False, [], "", ""
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -111,13 +111,14 @@ def main():
             page.goto("https://cms.icab.org.bd/student/class-schedule",
                       wait_until="networkidle", timeout=60000)
             text = page.inner_text("body")
+            debug = page.url + " | " + text[:300].replace("\n", " ")
             login_ok = "class-schedule" in page.url and \
                 "Log In" not in text[:200]
             classes = parse_schedule(text, today, tomorrow)
             browser.close()
     except Exception as e:
         err = (str(e)[:200] + " | url=" + page.url + " | " + page.inner_text("body")[:200].replace("\n", " ")) if "page" in dir() else str(e)[:300]
-    out = {"classes": classes, "login_ok": login_ok}
+    out = {"classes": classes, "login_ok": login_ok, "debug": debug}
     if err:
         out["error"] = err
     print(json.dumps(out))
