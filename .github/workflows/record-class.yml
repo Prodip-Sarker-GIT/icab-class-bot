@@ -31,7 +31,8 @@ jobs:
           NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
           NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
         run: |
-          pip install -q requests beautifulsoup4
+          pip install -q playwright
+          playwright install --with-deps chromium
           python3 scripts/cms_schedule.py > /tmp/schedule.json || echo '{"classes":[]}' > /tmp/schedule.json
           cat /tmp/schedule.json
           python3 - <<'PY'
