@@ -1,0 +1,143 @@
+name: Record ICAB Class
+
+on:
+  workflow_dispatch:
+    inputs:
+      subject:
+        description: "Subject"
+        required: true
+        default: "Accounting"
+      meeting_url:
+        description: "Teams meeting URL (blank = fetch from CMS)"
+        required: false
+        default: ""
+  schedule:
+    # No fixed weekday: check CMS schedule hourly (Dhaka daytime/evening).
+    # Job exits quietly when CMS shows no class starting soon.
+    - cron: "0 4-14 * * *"
+
+jobs:
+  record:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check CMS schedule (daily, no fixed weekday)
+        env:
+          CMS_REG: ${{ secrets.CMS_REG }}
+          CMS_PASSWORD: ${{ secrets.CMS_PASSWORD }}
+          MANUAL_URL: ${{ inputs.meeting_url }}
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+        run: |
+          pip install -q requests beautifulsoup4
+          python3 scripts/cms_schedule.py > /tmp/schedule.json || echo '{"classes":[]}' > /tmp/schedule.json
+          cat /tmp/schedule.json
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+          data = json.load(open("/tmp/schedule.json"))
+          now = datetime.now(ZoneInfo("Asia/Dhaka"))
+          has = "false"
+          for c in data.get("classes", []):
+              try:
+                  hh, mm = map(int, c["start"].split(":"))
+              except Exception:
+                  continue
+              start = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+              if hh < 12:
+                  start += timedelta(hours=12)
+              if now - timedelta(minutes=30) <= start <= now + timedelta(minutes=70):
+                  has = "true"
+                  with open(os.environ["GITHUB_ENV"], "a") as f:
+                      f.write(f"CMS_SUBJECT={c['subject']}\n")
+                      f.write(f"CMS_JOIN_URL={c.get('join_url','')}\n")
+                      join = start - timedelta(minutes=10)
+                      f.write(f"JOIN_AT={join:%H:%M}\n")
+                  break
+          if os.environ.get("MANUAL_URL"):
+              has = "true"
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"HAS_CLASS={has}\n")
+          print("HAS_CLASS", has)
+          PY
+
+      - name: Install recording stack
+        if: env.HAS_CLASS == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb pulseaudio ffmpeg rclone
+          pip install -q playwright
+          playwright install --with-deps chromium
+
+      - name: Notify — starting
+        if: env.HAS_CLASS == 'true'
+        env:
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+        run: |
+          curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
+            -H "content-type: application/json" \
+            -d '{"status":"Join korchi...","message":"🔴 Class-e join korchi, recording start hocche."}'
+
+      - name: Join and record
+        if: env.HAS_CLASS == 'true'
+        env:
+          MEETING_URL: ${{ inputs.meeting_url || env.CMS_JOIN_URL }}
+          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+          CMS_REG: ${{ secrets.CMS_REG }}
+          CMS_PASSWORD: ${{ secrets.CMS_PASSWORD }}
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+        run: python3 scripts/join_record.py
+
+      - name: Upload to Google Drive
+        if: env.HAS_CLASS == 'true'
+        env:
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+        run: |
+          mkdir -p ~/.config/rclone
+          curl -fsS -H "x-notify-secret: $NOTIFY_SECRET" \
+            "https://icab-class-bot.okhi02486.workers.dev/config" \
+            > ~/.config/rclone/rclone.conf
+          DATE=$(date +%F)
+          rclone copy "out/class.mp4" "gdrive:ICAB ${SUBJECT} Class Recordings/" \
+            --drive-use-trash=false -v
+          echo "DATE=$DATE" >> "$GITHUB_ENV"
+
+      - name: Make class notes and upload beside video
+        if: env.HAS_CLASS == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+        run: |
+          pip install -q requests
+          CLASS_DATE=$(date +%F) python3 scripts/make_notes.py || true
+          if [ -f out/notes.md ]; then
+            rclone copy out/notes.md "gdrive:ICAB ${SUBJECT} Class Recordings/" -v
+          fi
+
+      - name: Notify — done
+        if: success()
+        env:
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+          SUBJECT: ${{ inputs.subject || 'Accounting' }}
+        run: |
+          curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
+            -H "content-type: application/json" \
+            -d "{\"status\":\"Idle\",\"message\":\"✅ ${SUBJECT} class recording Drive-e upload hoyeche (${DATE}).\"}"
+
+      - name: Notify — failed
+        if: failure()
+        env:
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_SECRET: ${{ secrets.NOTIFY_SECRET }}
+        run: |
+          curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
+            -H "content-type: application/json" \
+            -d '{"status":"Failed","message":"⚠️ Recording job fail koreche. GitHub Actions log check koro."}'
