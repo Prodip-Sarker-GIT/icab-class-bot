@@ -108,10 +108,12 @@ def main():
             page.get_by_role("button", name=re.compile(r"log in", re.I)
                              ).first.click()
             page.wait_for_load_state("networkidle", timeout=60000)
+            page.wait_for_timeout(3000)
+            debug = "after-submit: " + page.url + " | " + page.inner_text("body")[:250].replace("\n", " ")
             page.goto("https://cms.icab.org.bd/student/class-schedule",
                       wait_until="networkidle", timeout=60000)
             text = page.inner_text("body")
-            debug = page.url + " | " + text[:300].replace("\n", " ")
+            debug += " || schedule: " + page.url + " | " + text[:200].replace("\n", " ")
             login_ok = "class-schedule" in page.url and \
                 "Log In" not in text[:200]
             classes = parse_schedule(text, today, tomorrow)
