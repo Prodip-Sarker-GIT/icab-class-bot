@@ -81,7 +81,7 @@ jobs:
         run: |
           curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
             -H "content-type: application/json" \
-            -d '{"status":"Join korchi...","message":"🔴 Class-e join korchi, recording start hocche."}'
+            -d '{"status":"Join korchi...","message":"🔴 Class-এ join করছি, recording শুরু হচ্ছে।"}'
 
       - name: Join and record
         if: env.HAS_CLASS == 'true'
@@ -131,7 +131,7 @@ jobs:
         run: |
           curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
             -H "content-type: application/json" \
-            -d "{\"status\":\"Idle\",\"message\":\"✅ ${SUBJECT} class recording Drive-e upload hoyeche (${DATE}).\"}"
+            -d "{\"status\":\"Idle\",\"message\":\"✅ ${SUBJECT} class-এর recording Drive-এ upload হয়েছে (${DATE})।\"}"
 
       - name: Notify — failed
         if: failure()
@@ -141,4 +141,4 @@ jobs:
         run: |
           curl -s -X POST "$NOTIFY_URL" -H "x-notify-secret: $NOTIFY_SECRET" \
             -H "content-type: application/json" \
-            -d '{"status":"Failed","message":"⚠️ Recording job fail koreche. GitHub Actions log check koro."}'
+            -d '{"status":"Failed","message":"⚠️ Recording ব্যর্থ হয়েছে। Muse-কে জানাও।"}'
