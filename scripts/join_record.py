@@ -95,7 +95,7 @@ def main():
             page.wait_for_load_state("networkidle", timeout=90000)
             page.goto("https://cms.icab.org.bd/student/class-schedule",
                       wait_until="networkidle", timeout=90000)
-            notify("🔴 CMS schedule-e achi, Join button-er opekkhay.", "Joining")
+            notify("🔴 CMS schedule-এ আছি, Join button-এর অপেক্ষায়।", "Joining")
             # Wait for an enabled Join Online button (activates 10 min before)
             deadline_join = time.time() + 1800
             clicked = False
@@ -122,7 +122,7 @@ def main():
                     page.wait_for_timeout(20000)
                     page.reload(wait_until="networkidle", timeout=60000)
             if not clicked:
-                notify("⚠️ Join button active hoyni / click kora jayni.", "Blocked")
+                notify("⚠️ Join button active হয়নি / click করা যায়নি।", "Blocked")
                 browser.close()
                 ff.terminate()
                 return 1
@@ -153,14 +153,14 @@ def main():
                 page.get_by_role("button", name="Join now").first.click(timeout=5000)
                 continue
             if "someone will let you in" in low:
-                notify("⏳ Lobby-te achi, admit-er opekkhay.", "Lobby")
+                notify("⏳ Lobby-তে আছি, admit-এর অপেক্ষায়।", "Lobby")
                 continue
             if "leave" in low:
                 joined = True
-                notify("✅ Class-e dhukechi, recording cholche.", "Recording")
+                notify("✅ Class-এ ঢুকেছি, recording চলছে।", "Recording")
                 break
         if not joined:
-            notify("⚠️ Class-e dhukte parini (lobby/loading).", "Blocked")
+            notify("⚠️ Class-এ ঢুকতে পারিনি (lobby/loading)।", "Blocked")
         # stay until recording duration ends or meeting ends
         end = time.time() + DURATION
         while time.time() < end:
